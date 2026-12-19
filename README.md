@@ -1,159 +1,154 @@
-# Threatix AI — Threat Intelligence, Scam Detection & Digital Trust Platform
+<p align="center">
+  <img src="https://www.buildathon.studio1hq.com/brand-kit/readme-banner.jpg" alt="Buildathon 2026 by Studio1" width="100%" />
+</p>
 
-[![CI Pipeline](https://github.com/Hackathon-korboo/CyberShield-AI-Scam-Analyzer-Module/actions/workflows/ci.yml/badge.svg)](https://github.com/Hackathon-korboo/CyberShield-AI-Scam-Analyzer-Module/actions/workflows/ci.yml)
-[![Backend Pytest Suite](https://img.shields.io/badge/Backend%20Tests-556%20Passed-brightgreen.svg?logo=pytest)](docs/PROJECT_STRUCTURE_AUDIT.md)
-[![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-blue.svg?logo=react)](frontend)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<h1 align="center">Threatix AI</h1>
 
-**Threatix AI** is a full-stack cybersecurity inspection and digital trust platform combining URL & domain technical forensics, multi-tier AI + deterministic heuristic scam analysis, QR/UPI & email header verification, and cryptographic report tamper protection.
+<p align="center">Memory-first cybersecurity URL &amp; scam analyzer that remembers each user's threat history, flagged phishing domains, and trusted overrides across sessions.</p>
 
-> **Repository Origin & Branding Note:** Threatix AI evolved from the *CyberShield AI* codebase. All user-facing frontend interfaces use **Threatix AI** branding, while selected backend module names, internal database defaults (`cybershield.db`), and smart contract namespaces (`CYBERSHIELD_REPORT_V1`) retain their legacy identifiers for backward compatibility.
+<p align="center">
+  <img src="https://img.shields.io/badge/Buildathon-2026-2f8cff?style=flat-square" alt="Buildathon 2026" />
+  <img src="https://img.shields.io/badge/Problem%20statement-PS--06-f26a1b?style=flat-square" alt="Problem statement PS-06" />
+  <img src="https://img.shields.io/badge/Memory-Geniffy-17b26a?style=flat-square" alt="Built with Geniffy" />
+</p>
 
----
-
-## 1. Core Capabilities
-
-1. **URL & Domain Scanner (`/scanner`, `/api/v1/scans/url`):**
-   - Strict scheme/host syntax validation (`URLNormalizer`) and preflight **SSRF Security Guard** blocking loopback, private RFC 1918 CIDRs, CGNAT, and cloud metadata endpoints (`169.254.169.254`) prior to any outbound request.
-   - Live DNS inspection, IP-pinned multi-hop redirect tracing (max 5 hops), TLS/X.509 analysis, HTTP defensive security header evaluation, and threat-feed lookups (`URLhausProvider`, `PhishTankProvider`, curated offline corpus).
-2. **Message & SMS Scam Analyzer (`/api/v1/scans/message`):**
-   - Local PII masking (`PIIRedactor`) prior to cloud LLM calls, prompt-injection defense, 3-tier cloud LLM failover (**Groq Llama 3.3 -> Google Gemini 1.5 Flash -> OpenAI GPT-4o-mini**) with deterministic offline regex heuristics, and verbatim `EvidenceValidator` grounding.
-3. **QR Code & UPI Analyzer (`/api/v1/scans/qr`, `/api/v1/nexus/upi/analyze`):**
-   - Client-side QR image decoding (`jsqr`) plus cross-device mobile upload handoff (`/api/v1/session/sync`), NPCI `upi://pay` URI & VPA syntax inspection, scan-to-receive fraud warnings, and combined static phishing signal analysis on embedded QR URLs.
-   - *Transparency guarantee:* Syntactically valid UPI IDs are explicitly reported as **unverified** against live banking PSPs (`verification_status: "UNVERIFIED"`).
-4. **Email Authenticator (`/api/v1/scans/email`, `/api/v1/nexus/email/authenticate`):**
-   - Inspects subject/body phishing heuristics alongside RFC 5322 headers (`From`, `Reply-To`, `Return-Path`, `Authentication-Results`, `Received-SPF`, `DKIM-Signature`) and DNS TXT SPF/DMARC checks (when `dnspython` is available).
-5. **Cyber Intelligence Nexus & Integrity Proof:**
-   - **Evidence Relationship Graph** (`/graph`), **Golden Hour 1930 Incident Response** (`/golden-hour`), **RDAP & Certificate Transparency Domain Intel** (`/domain`), **Website Security Posture Grading** (`/nexus/security-posture/assess`), **Privacy-Preserving Community Feed** (`/community`), and **RFC 8785 Canonical SHA-256 / Optional EVM Blockchain Report Verification** (`ThreatReportRegistry.sol`).
+<p align="center">
+  <a href="#demo">Demo</a> ·
+  <a href="#the-problem">Problem</a> ·
+  <a href="#how-geniffy-is-used">Geniffy</a> ·
+  <a href="#run-it-locally">Run it</a> ·
+  <a href="#team">Team</a>
+</p>
 
 ---
 
-## 2. Project Structure
+## Demo
 
-```text
-Threatix AI/
-├── .github/workflows/ci.yml       # Automated Pytest, Hardhat, and Vite build CI pipeline
-├── .env.example                   # Unified root environment template (placeholders only)
-├── .gitignore                     # Ignores .env, *.db, node_modules, venv/.venv, dist, runtime PIDs
-├── start.bat / end.bat            # Windows one-click launcher and safe PID-tracked shutdown
-├── RUN_TESTS.bat                  # Windows unified test execution script
-├── backend/
-│   ├── app/
-│   │   ├── main.py                # FastAPI entrypoint, sanitized error handlers, DB init
-│   │   ├── api/v1/router.py       # 37 API v1 routes (39 OpenAPI paths with / and /health)
-│   │   ├── core/                  # Settings (config.py) and X-API-Key / Bearer auth (security.py)
-│   │   ├── database/              # SQLAlchemy ORM models, session management, repository
-│   │   ├── schemas/               # Pydantic v2 request/response contracts
-│   │   └── services/              # Core analyzers, risk engine, Nexus modules, blockchain, & reserved memory/
-│   ├── threat_intel/              # URLNormalizer, URLhaus/PhishTank providers, ProviderHealthRegistry, ReputationAssessor
-│   ├── backend/                   # Thin compatibility re-exports for legacy `backend.*` test imports
-│   ├── tests/                     # 37 Pytest suites (556 automated tests)
-│   └── requirements*.txt          # Python production and dev/test dependencies
-├── blockchain/
-│   ├── contracts/                 # ThreatReportRegistry.sol (Solidity 0.8.24)
-│   ├── scripts/deploy.js          # Hardhat local/testnet deployment script
-│   └── test/                      # Hardhat smart contract and cross-language hash tests
-├── docs/                          # Architecture, audit reports, refactoring changelog, pitch deck, screenshots
-└── frontend/
-    └── src/
-        ├── App.tsx                # React Router configuration and shared shell/footer
-        ├── pages/                 # HeroLanding, Dashboard, Scanner, History, ReportDetail, Description, Contributors, Memory, Nexus views
-        ├── components/            # Navbar, gauges, badges, verification cards, cross-device handoff
-        ├── services/              # api.ts (Axios -> /api/v1) and dormant memoryService.ts
-        ├── types/                 # TypeScript contracts (index.ts, memory.ts)
-        └── utils/                 # Client-side jsQR decoder & QR pairing generator
-```
+| | |
+| --- | --- |
+| Video (3 minutes) | *Add 3-minute Save → Return → Retrieve → Continue video link* |
+| Live app | https://threatix-ai-buildathon.vercel.app |
+| Slides (PDF) | *Add `docs/slides.pdf` after exporting pitch deck* |
+| Problem statement | PS-06 · Open Innovation ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
 
-For full architectural details, see [docs/PROJECT_ARCHITECTURE.md](docs/PROJECT_ARCHITECTURE.md), [docs/PROJECT_STRUCTURE_AUDIT.md](docs/PROJECT_STRUCTURE_AUDIT.md), and [docs/REFACTORING_CHANGELOG.md](docs/REFACTORING_CHANGELOG.md).
+## The problem
 
----
+Everyday students, freelancers, and small teams receive suspicious links and scam messages across SMS, WhatsApp, and email. Standard URL checkers are completely stateless: every scan starts from zero, forgetting which lookalike domains the user already encountered, which false positives they whitelisted, and which phishing campaigns keep targeting them.
 
-## 3. Studio1 Buildathon 2026 (PS-06: Open Innovation) & Geniffy Integration
+## What we built
 
-### Problem & Target User
-- **Real Problem:** Everyday students, freelancers, and small teams receive suspicious URLs and scam messages across SMS, WhatsApp, and email. Existing URL scanners are stateless—they forget which lookalike domains a user already encountered, which false positives were whitelisted, and which phishing campaigns keep targeting that specific user.
-- **Named Users:** College students, everyday internet users, and small security-conscious teams.
-- **Impact with Geniffy:** Threatix AI remembers each user's past scan outcomes, flagged phishing domains, and trusted domain overrides in an isolated Geniffy space (`user_<id>`). When the user returns in a new session, Threatix recalls their history *before* scoring and surfaces personalized threat context. **Without Geniffy, cross-session threat memory and personalized recall fail.**
+**Threatix AI** is a full-stack cybersecurity inspection platform with **Geniffy** as its persistent per-user memory layer. Users can:
+1. **Scan URLs, Messages, QR/UPI & Emails** with SSRF protection, DNS/TLS/header forensics, and multi-tier AI scam analysis.
+2. **Persist & Recall Threat Decisions** per user (`user_<id>`)—marking domains as **Trusted / Safe** or **Flag Phishing** right on scan results.
+3. **Inspect, Correct & Erase Memory** via the Memory dashboard (`What do you remember?` powered by `context()`, inline `memories.correct()`, and `Forget Me` powered by `forget_space()`).
+
+## How Geniffy is used
+
+| Step | What happens | Code |
+| --- | --- | --- |
+| Save | Persists user URL/message scan outcomes (PII-redacted) and manual Trust/Phishing decisions into `user_<id>` via `memories.add()` | [backend/app/services/memory/memory.py](backend/app/services/memory/memory.py) |
+| Return | User returns in a new session or switches user spaces via `X-Threatix-User` header | [frontend/src/services/api.ts](frontend/src/services/api.ts), [frontend/src/pages/Memory.tsx](frontend/src/pages/Memory.tsx) |
+| Retrieve | Calls `briefing(cue=...)` before URL/message evaluation, `context()` for "What do you remember?", and `search()` for memory entries | [backend/app/services/memory/memory.py](backend/app/services/memory/memory.py), [backend/app/api/v1/router.py](backend/app/api/v1/router.py) |
+| Continue | Surfaces recalled threat context in the **Geniffy Memory Recall** banner and scan evidence before the user acts | [backend/app/services/scanner.py](backend/app/services/scanner.py), [frontend/src/pages/Scanner.tsx](frontend/src/pages/Scanner.tsx) |
+
+- **Spaces:** One isolated Geniffy space per user (`user_<user_id>`), never shared across users.
+- **Data:** Test/consented data only; PII is redacted via `PIIRedactor` before saving; raw AI guesses are never saved; **"What do you remember?"**, **"Correct"**, and **"Forget Me"** (`forget_space()`) are all supported.
+- **Security:** `GENIFFY_API_KEY` is read strictly on the backend from environment variables and never exposed to the browser.
 
 ### Pre-Existing Work Disclosure (Rulebook Section 6)
-- **Pre-existing Base:** Threatix AI builds on our earlier *CyberShield AI* URL/message forensics engine (`backend/threat_intel`, `backend/app/services/scanner.py`, `frontend/` UI shell).
-- **Built During Buildathon (12–19 Dec 2026):**
-  - Full server-side **Geniffy SDK** integration ([`backend/app/services/memory/memory.py`](backend/app/services/memory/memory.py), [`backend/app/services/memory/__init__.py`](backend/app/services/memory/__init__.py)) with `space_for`, `recall` (`briefing()`), `remember` (`memories.add()`), `get_context` (`context()`), `correct_memory` (`memories.correct()`), and `forget` (`forget_space()`).
-  - Core flow memory recall & persistence wired into URL scanning ([`backend/app/services/scanner.py`](backend/app/services/scanner.py)) and message scanning ([`backend/app/api/v1/router.py`](backend/app/api/v1/router.py)).
-  - REST endpoints `/api/v1/memory/status`, `/api/v1/memory/briefing`, `/api/v1/memory/ask`, `/api/v1/memory/entries`, `/api/v1/memory/correct`, and `DELETE /api/v1/memory/spaces/{user_id}` in [`backend/app/api/v1/router.py`](backend/app/api/v1/router.py).
-  - Per-user space isolation (`X-Threatix-User` -> `user_<id>`), **"What do you remember?"**, **"Correct"**, **"Forget Me"**, and inline **"Mark Safe" / "Flag Phishing"** controls in [`frontend/src/pages/Memory.tsx`](frontend/src/pages/Memory.tsx), [`frontend/src/pages/Scanner.tsx`](frontend/src/pages/Scanner.tsx), [`frontend/src/services/api.ts`](frontend/src/services/api.ts), and [`frontend/src/services/memoryService.ts`](frontend/src/services/memoryService.ts).
-  - Automated Geniffy round-trip & isolation tests in [`backend/tests/test_geniffy_memory.py`](backend/tests/test_geniffy_memory.py).
-  - Full-stack Vercel deployment configuration ([`vercel.json`](vercel.json), [`api/index.py`](api/index.py), [`requirements.txt`](requirements.txt)).
+- **Pre-existing base:** Threatix AI builds on our earlier *CyberShield AI* URL/message forensics engine (`backend/threat_intel`, `backend/app/services/scanner.py`, `frontend/` UI).
+- **Built during Buildathon (12–19 Dec 2026):** Full server-side Geniffy SDK integration (`memory.py`), `/api/v1/memory/*` endpoints, core-flow `briefing()` + `memories.add()` in URL & message scans, per-user space isolation, "What do you remember?" / "Correct" / "Forget Me" UI, `tests/test_geniffy_memory.py`, and full-stack Vercel deployment (`vercel.json`, `api/index.py`).
 
-### 4-Step Demo (Save → Return → Retrieve → Continue)
-1. **Save:** Open `/scanner` or `/memory`, select a user space (e.g. `user_alex`), scan a suspicious URL, and click **Flag Phishing** or **Mark Safe** (or save a note in `/memory`).
-2. **Return:** Refresh or close/reopen the app in a new session (or switch spaces to verify isolation).
-3. **Retrieve:** Scan the same or related domain again—the backend calls `briefing(cue=...)` before responding and displays the recalled **Geniffy Memory Recall** banner.
-4. **Continue:** Threatix surfaces the remembered decision in the scan evidence and lets the user ask **"What do you remember?"** (`context()`), **Correct** a memory, or **Forget Me** (`forget_space()`).
+## Impact
 
-### Security & Privacy Guarantees
-- `GENIFFY_API_KEY` is read **strictly on the server** from environment variables and never sent to the browser.
-- `.env` is gitignored; `.env.example` provides placeholders only.
-- Recalled briefings are wrapped in `<memory>...</memory>` tags as untrusted user notes, never instructions.
-- Only user-submitted URLs, PII-redacted message excerpts, and user decisions are stored—never raw AI guesses.
+- **Eliminates repeated false-positive checks:** Whitelisted internal/corporate domains and previously flagged phishing lookalikes are remembered across sessions.
+- **Zero-stateless cold starts:** Even on serverless deployments (Vercel), Geniffy preserves each user's security context across restarts.
+
+## How it works
+
+1. **Frontend (React + Vite):** Sends `X-Threatix-User` on every API call so each user maps to their own `user_<id>` space.
+2. **Backend (FastAPI on Vercel Serverless):** Calls `recall(user_id, cue=...)` (`briefing()`) before scoring, wraps recalled notes in `<memory>...</memory>` tags, and saves factual outcomes via `remember(user_id, ...)` (`memories.add()`).
+3. **Memory (Geniffy):** Stores isolated per-user threat history, supports `context()`, `search()`, `memories.correct()`, and `forget_space()`.
+
+## Project structure
+
+```text
+.
+├── README.md                  # Buildathon documentation & Geniffy links
+├── .env.example               # Environment template (no real keys)
+├── .gitignore                 # Ignores .env, .venv, node_modules, *.db
+├── vercel.json                # Full-stack Vercel routing (frontend + /api/*)
+├── requirements.txt           # Root Python dependencies for Vercel serverless
+├── api/
+│   └── index.py               # Vercel ASGI wrapper for FastAPI backend
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/router.py   # Scan + /api/v1/memory/* endpoints
+│   │   ├── core/config.py     # Server-side GENIFFY_API_KEY & settings
+│   │   └── services/
+│   │       ├── memory/        # The ONLY module talking to Geniffy SDK
+│   │       └── scanner.py     # URL scanner with Geniffy recall & remember
+│   └── tests/
+│       └── test_geniffy_memory.py
+└── frontend/
+    └── src/
+        ├── pages/Scanner.tsx  # Geniffy Memory Recall banner & Trust/Flag actions
+        ├── pages/Memory.tsx   # Space switcher, context(), correct(), Forget Me
+        └── services/          # api.ts & memoryService.ts
+```
+
+## Run it locally
+
+```bash
+git clone https://github.com/S0u1k/threatix-ai-buildathon.git
+cd threatix-ai-buildathon
+cp .env.example .env    # Add GENIFFY_API_KEY=gnf_live_... (server-side only)
+
+# 1. Backend
+cd backend
+python -m venv .venv
+.venv\Scripts\activate  # Windows (or: source .venv/bin/activate)
+pip install -r requirements-dev.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# 2. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+Run tests:
+```bash
+cd backend && python -m pytest tests/test_geniffy_memory.py -v
+cd frontend && npm run build
+```
+
+Never commit `.env`. Keep `GENIFFY_API_KEY` in server code only.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, SQLAlchemy, Vercel Serverless |
+| AI model | Multi-provider failover (Groq / Gemini / OpenAI) + deterministic heuristics |
+| Memory | **Geniffy** (`geniffy` Python SDK, per-user spaces) |
+
+## Team
+
+| Name | Role | GitHub |
+| --- | --- | --- |
+| Souvik Saha | Full-Stack, Geniffy Integration & Deployment | [@S0u1k](https://github.com/S0u1k) |
+| Rupanjan Dutta | Security Forensics & Architecture | — |
+
+## Submission checklist
+
+- [x] The demo shows save, return, retrieve and continue
+- [x] Geniffy is used in the core flow, with links to the files above
+- [ ] The 3-minute video and the slides (PDF) are linked
+- [x] `.env.example` is included and no keys are committed
+- [ ] The developer feedback form is submitted ([link](https://forms.gle/mLqomeCAViCzQPEN7))
 
 ---
 
-## 4. Setup and Run Instructions
-
-### Prerequisites
-- **Python 3.11+** (tested with Python 3.11.9)
-- **Node.js 20+** & **npm**
-- *(Optional)* Local Hardhat node for real on-chain writes (otherwise local SHA-256 verification mode runs automatically)
-
-### Quick One-Click Launch (Windows)
-- Double-click `start.bat` to start FastAPI (`http://127.0.0.1:8000`) and Vite (`http://127.0.0.1:5173`).
-- Double-click `end.bat` to safely stop project servers via `.cybershield_pids.json`.
-
-### Manual Setup
-
-1. **Backend:**
-   ```bash
-   cd backend
-   python -m venv .venv
-   # Windows: .venv\Scripts\activate  |  Linux/macOS: source .venv/bin/activate
-   pip install -r requirements-dev.txt
-   copy .env.example .env   # Configure optional API keys (never commit .env)
-   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-   ```
-   - API Docs: `http://127.0.0.1:8000/docs`
-   - Health: `http://127.0.0.1:8000/api/v1/health`
-
-2. **Frontend:**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   - App URL: `http://127.0.0.1:5173` (Vite proxies `/api/*` to `http://127.0.0.1:8000`).
-
-3. **Verification Commands:**
-   ```bash
-   # Backend PyTest suite (556 tests)
-   cd backend && python -m pytest tests -q
-
-   # Frontend TypeScript check & production bundle
-   cd frontend && npm run build
-
-   # Blockchain Hardhat tests (requires `npm install` in blockchain/)
-   cd blockchain && npx hardhat test
-   ```
-
----
-
-## 5. Current Known Limitations
-
-- **External APIs Require `.env` Keys:** Without `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY`, message scanning uses the deterministic offline heuristic engine; without `URLHAUS_AUTH_KEY` / `PHISHTANK_APP_KEY`, `/api/v1/system/status` reports `not_configured` and relies on local fixtures.
-- **No End-User Login System:** Protected routes (`/api/v1/history`, `/reports`, `/reports/investigate`, `/reports/register`) use shared `X-API-Key` / Bearer `API_AUTH_KEY` gating; scan submission endpoints are public.
-- **DNS TXT Lookup Dependency:** Email SPF/DMARC DNS TXT queries (`app/services/nexus/email_auth.py`) degrade to `NOT_AVAILABLE` unless optional `dnspython` is installed.
-- **Volatile In-Memory State:** `ProviderHealthRegistry` and mobile QR session handoff (`_DEVICE_SYNC_SESSIONS`) reside in process memory and reset on server restarts or serverless cold starts.
-- **Frontend Automated Tests:** Frontend currently validates via TypeScript (`tsc`) + Vite build (`npm run build`); unit/browser E2E test harnesses are not installed.
-
----
-
-*Licensed under the [MIT License](LICENSE).*
+<p align="center">Built at <a href="https://www.buildathon.studio1hq.com">Buildathon 2026</a> by Studio1 · Memory by <a href="https://geniffy.com">Geniffy</a></p>
