@@ -1,0 +1,75 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage/
+
+# Environments & Virtual Envs
+.env
+.env.local
+.env.production
+.env.*.local
+*.env
+!.env.example
+API.env
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+env/
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+.cybershield_pids.json
+
+# Database files & backups
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+cybershield.db
+cybershield_test.db
+cyber_shield.db
+cybershield_ai.db
+
+# Node & Frontend dependencies and build outputs
+node_modules/
+dist/
+dist-ssr/
+build/
+.vercel/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+*.tmp
+*.bak
+
+# Hardhat & Web3 artifacts
+artifacts/
+cache/
+typechain/
+typechain-types/
+
+# OS and Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+RESTORE_PRE_NEXUS.bat
+
