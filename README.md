@@ -149,6 +149,11 @@ Never commit `.env`. Keep `GENIFFY_API_KEY` in server code only.
 | Souvik Saha | Full-Stack, Geniffy Integration & Deployment | [@S0u1k](https://github.com/S0u1k) |
 | Rupanjan Dutta | Security Forensics & Architecture | [@RupanjanDutta2006](https://github.com/RupanjanDutta2006) |
 
+### Contributors
+
+- **Souvik Saha** ([@S0u1k](https://github.com/S0u1k)) — Full-Stack, Geniffy Integration & Deployment
+- **Rupanjan Dutta** ([@RupanjanDutta2006](https://github.com/RupanjanDutta2006)) — Security Forensics & Architecture
+
 ## Submission checklist
 
 - [x] The demo shows save, return, retrieve and continue
