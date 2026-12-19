@@ -73,3 +73,5 @@ Thumbs.db
 *.swo
 RESTORE_PRE_NEXUS.bat
 
+
+.vercel
