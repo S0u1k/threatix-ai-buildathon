@@ -28,7 +28,7 @@
 | --- | --- |
 | Video (3 minutes) | [demo_output/Threatix_AI_Demo_3min.mp4](demo_output/Threatix_AI_Demo_3min.mp4) |
 | Live app | https://threatix-ai-buildathon.vercel.app |
-| Slides (PDF) | [docs/THREATIX_PITCH_DECK_SLIDES.md](docs/THREATIX_PITCH_DECK_SLIDES.md) |
+| Slides (PDF) | [docs/slides.pdf](docs/slides.pdf) ([editable PPTX](docs/Threatix_AI_Buildathon_2026_Deck.pptx)) |
 | Problem statement | PS-06 · Open Innovation ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
 
 ## The problem
