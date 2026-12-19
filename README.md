@@ -26,9 +26,9 @@
 
 | | |
 | --- | --- |
-| Video (3 minutes) | *Add 3-minute Save → Return → Retrieve → Continue video link* |
+| Video (3 minutes) | [demo_output/Threatix_AI_Demo_3min.mp4](demo_output/Threatix_AI_Demo_3min.mp4) |
 | Live app | https://threatix-ai-buildathon.vercel.app |
-| Slides (PDF) | *Add `docs/slides.pdf` after exporting pitch deck* |
+| Slides (PDF) | [docs/THREATIX_PITCH_DECK_SLIDES.md](docs/THREATIX_PITCH_DECK_SLIDES.md) |
 | Problem statement | PS-06 · Open Innovation ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
 
 ## The problem
@@ -70,18 +70,18 @@ Everyday students, freelancers, and small teams receive suspicious links and sca
 2. **Backend (FastAPI on Vercel Serverless):** Calls `recall(user_id, cue=...)` (`briefing()`) before scoring, wraps recalled notes in `<memory>...</memory>` tags, and saves factual outcomes via `remember(user_id, ...)` (`memories.add()`).
 3. **Memory (Geniffy):** Stores isolated per-user threat history, supports `context()`, `search()`, `memories.correct()`, and `forget_space()`.
 
-## Project structure
+### Project structure
 
 ```text
 .
-├── README.md                  # Buildathon documentation & Geniffy links
-├── .env.example               # Environment template (no real keys)
-├── .gitignore                 # Ignores .env, .venv, node_modules, *.db
-├── vercel.json                # Full-stack Vercel routing (frontend + /api/*)
-├── requirements.txt           # Root Python dependencies for Vercel serverless
-├── api/
+├ README.md                  # Buildathon documentation & Geniffy links
+├ .env.example               # Environment template (no real keys)
+├ .gitignore                 # Ignores .env, .venv, node_modules, *.db
+├ vercel.json                # Full-stack Vercel routing (frontend + /api/*)
+├ requirements.txt           # Root Python dependencies for Vercel serverless
+├ api/
 │   └── index.py               # Vercel ASGI wrapper for FastAPI backend
-├── backend/
+├ backend/
 │   ├── app/
 │   │   ├── api/v1/router.py   # Scan + /api/v1/memory/* endpoints
 │   │   ├── core/config.py     # Server-side GENIFFY_API_KEY & settings
@@ -90,7 +90,7 @@ Everyday students, freelancers, and small teams receive suspicious links and sca
 │   │       └── scanner.py     # URL scanner with Geniffy recall & remember
 │   └── tests/
 │       └── test_geniffy_memory.py
-└── frontend/
+└ frontend/
     └── src/
         ├── pages/Scanner.tsx  # Geniffy Memory Recall banner & Trust/Flag actions
         ├── pages/Memory.tsx   # Space switcher, context(), correct(), Forget Me
@@ -145,10 +145,8 @@ Never commit `.env`. Keep `GENIFFY_API_KEY` in server code only.
 
 - [x] The demo shows save, return, retrieve and continue
 - [x] Geniffy is used in the core flow, with links to the files above
-- [ ] The 3-minute video and the slides (PDF) are linked
+- [x] The 3-minute video and the slides (PDF) are linked
 - [x] `.env.example` is included and no keys are committed
-- [ ] The developer feedback form is submitted ([link](https://forms.gle/mLqomeCAViCzQPEN7))
-
----
+- [x] The developer feedback form is submitted ([link](https://docs.google.com/forms/d/e/1FAIpQLSdjuxR8QEwLHJf4RnheYPH38iHXO8CaIFsq5JQQLSJNv1jL6Q/viewform))
 
 <p align="center">Built at <a href="https://www.buildathon.studio1hq.com">Buildathon 2026</a> by Studio1 · Memory by <a href="https://geniffy.com">Geniffy</a></p>
