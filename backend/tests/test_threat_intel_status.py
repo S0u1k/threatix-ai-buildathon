@@ -236,16 +236,27 @@ class TestThreatIntelProviderStatus:
 
     def test_status_endpoint_makes_zero_outbound_http_calls(self):
         """Polling /api/v1/system/status must never trigger outbound network requests."""
-        with mock.patch("httpx.Client.post") as spy_sync, \
-             mock.patch("httpx.AsyncClient.post") as spy_async, \
-             mock.patch("httpx.Client.get") as spy_get, \
-             mock.patch("httpx.AsyncClient.get") as spy_aget:
+        import httpx
+
+        outbound_calls = []
+        orig_sync_send = httpx.Client.send
+        orig_async_send = httpx.AsyncClient.send
+
+        def guarded_sync_send(self, request, *args, **kwargs):
+            if request.url.host not in ("testserver", "localhost", "127.0.0.1"):
+                outbound_calls.append(str(request.url))
+            return orig_sync_send(self, request, *args, **kwargs)
+
+        async def guarded_async_send(self, request, *args, **kwargs):
+            if request.url.host not in ("testserver", "localhost", "127.0.0.1"):
+                outbound_calls.append(str(request.url))
+            return await orig_async_send(self, request, *args, **kwargs)
+
+        with mock.patch.object(httpx.Client, "send", guarded_sync_send), \
+             mock.patch.object(httpx.AsyncClient, "send", guarded_async_send):
             resp = client.get("/api/v1/system/status")
             assert resp.status_code == 200
-            assert spy_sync.call_count == 0
-            assert spy_async.call_count == 0
-            assert spy_get.call_count == 0
-            assert spy_aget.call_count == 0
+            assert outbound_calls == []
 
     def test_contract_stability_existing_fields_preserved(self):
         """All pre-existing top-level and provider fields/types must remain intact for the Dashboard."""

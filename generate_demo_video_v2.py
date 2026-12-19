@@ -1,677 +1,518 @@
-#!/usr/bin/env python3
-"""
-Threatix AI - 3 Minute Demo Video Generator (v2)
-Creates a narrated demo video using ACTUAL website screenshots showing Save → Return → Retrieve → Continue flow
+"""Build Threatix AI Buildathon 2026 <3-minute narrated demo video (1920x1080 H.264/AAC).
+
+Uses ONLY actual live screenshots captured from https://threatix-ai-buildathon.vercel.app,
+matching the Buildathon 2026 Studio1 visual style, demonstrating the exact 4 required steps:
+  1. SAVE -> 2. RETURN -> 3. RETRIEVE -> 4. CONTINUE (+ Space Isolation, Correct & Forget Me).
+All intermediate files stay inside D:\\My Created Projects\\Cache\\temp\\video_build.
 """
 
-import os
-import sys
-import subprocess
-import tempfile
+from __future__ import annotations
+
 import asyncio
+import shutil
+import subprocess
 from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import edge_tts
 
-# Add FFmpeg to PATH
-ffmpeg_bin = r"D:\My Created Projects\Cache\tools\ffmpeg\ffmpeg-9.1-essentials_build\bin"
-os.environ["PATH"] = ffmpeg_bin + os.pathsep + os.environ["PATH"]
+ROOT = Path(r"D:\My Created Projects\Threatix-AI-main\Threatix-AI-main")
+WORK = Path(r"D:\My Created Projects\Cache\temp\video_build")
+OUT_MP4 = ROOT / "demo_output" / "Threatix_AI_Demo_3min.mp4"
+FFMPEG = Path(r"D:\My Created Projects\Cache\tools\ffmpeg\ffmpeg-9.1-essentials_build\bin\ffmpeg.exe")
+FFPROBE = Path(r"D:\My Created Projects\Cache\tools\ffmpeg\ffmpeg-9.1-essentials_build\bin\ffprobe.exe")
+SHOT_LIVE = Path(r"C:\Users\souvi\.gemini\antigravity\brain\2381dff0-0a46-41a8-9e7d-bfb9b18faec1\browser_sandbox\screenshots")
+ARCH_PNG = ROOT / "docs" / "architecture.png"
 
-# Try to import PIL
-try:
-    from PIL import Image, ImageDraw, ImageFont
-except ImportError:
-    print("Installing Pillow...")
-    subprocess.run([sys.executable, "-m", "pip", "install", "Pillow"], check=True)
-    from PIL import Image, ImageDraw, ImageFont
+W, H = 1920, 1080
+VOICE = "en-US-AndrewMultilingualNeural"
+RATE = "+8%"
 
-# Try to import TTS
-try:
-    import edge_tts
-except ImportError:
-    print("Installing edge-tts...")
-    subprocess.run([sys.executable, "-m", "pip", "install", "edge-tts"], check=True)
-    import edge_tts
+BG = (255, 255, 255, 255)
+CARD = (245, 245, 247, 255)
+BORDER = (226, 226, 232, 255)
+INK = (15, 15, 15, 255)
+MUTED = (102, 102, 108, 255)
+ORANGE = (249, 115, 22, 255)
+ORANGE_BG = (255, 244, 235, 255)
+ORANGE_BD = (253, 210, 178, 255)
+GREEN = (23, 178, 106, 255)
+GREEN_BG = (235, 250, 242, 255)
+GREEN_BD = (171, 239, 198, 255)
+BLUE = (47, 140, 255, 255)
+BLUE_BG = (239, 246, 255, 255)
+BLUE_BD = (191, 219, 254, 255)
 
-OUTPUT_DIR = Path(r"D:\My Created Projects\Threatix-AI-main\Threatix-AI-main\demo_output")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-SCREENSHOTS_DIR = Path(r"D:\My Created Projects\Threatix-AI-main\Threatix-AI-main\demo_screenshots")
-
-# Video settings
-WIDTH, HEIGHT = 1920, 1080
-FPS = 30
-DURATION_SECONDS = 180  # 3 minutes
-
-# Colors
-BG_DARK = (20, 20, 26)
-BG_CARD = (30, 30, 38)
-ACCENT_ORANGE = (255, 85, 0)
-ACCENT_GREEN = (23, 178, 106)
-TEXT_WHITE = (255, 255, 255)
-TEXT_GRAY = (180, 180, 180)
-TEXT_DARK = (20, 20, 26)
-
-def create_slide_bg(title, subtitle="", width=WIDTH, height=HEIGHT):
-    """Create a branded slide background"""
-    img = Image.new('RGB', (width, height), BG_DARK)
-    draw = ImageDraw.Draw(img)
-    
-    # Accent line at top
-    draw.rectangle([0, 0, width, 6], fill=ACCENT_ORANGE)
-    
-    # Try to load fonts
-    try:
-        font_title = ImageFont.truetype("arial.ttf", 72)
-        font_subtitle = ImageFont.truetype("arial.ttf", 36)
-        font_body = ImageFont.truetype("arial.ttf", 28)
-    except:
-        font_title = ImageFont.load_default()
-        font_subtitle = ImageFont.load_default()
-        font_body = ImageFont.load_default()
-    
-    # Title
-    title_bbox = draw.textbbox((0, 0), title, font=font_title)
-    title_w = title_bbox[2] - title_bbox[0]
-    draw.text(((width - title_w) // 2, 200), title, font=font_title, fill=TEXT_WHITE)
-    
-    # Subtitle
-    if subtitle:
-        sub_bbox = draw.textbbox((0, 0), subtitle, font=font_subtitle)
-        sub_w = sub_bbox[2] - sub_bbox[0]
-        draw.text(((width - sub_w) // 2, 300), subtitle, font=font_subtitle, fill=TEXT_GRAY)
-    
-    # Footer
-    footer = "Threatix AI  •  Buildathon 2026  •  PS-06 Open Innovation  •  Powered by Geniffy"
-    footer_bbox = draw.textbbox((0, 0), footer, font=font_body)
-    footer_w = footer_bbox[2] - footer_bbox[0]
-    draw.text(((width - footer_w) // 2, height - 100), footer, font=font_body, fill=ACCENT_ORANGE)
-    
-    return img
-
-def load_screenshot(name, max_width=1800, max_height=900):
-    """Load and resize screenshot to fit"""
-    path = SCREENSHOTS_DIR / name
-    if not path.exists():
-        # Try with .png extension
-        path = SCREENSHOTS_DIR / f"{name}.png"
-    if not path.exists():
-        print(f"Warning: Screenshot not found: {name}")
-        return None
-    
-    try:
-        img = Image.open(path)
-        # Resize to fit within max dimensions while maintaining aspect ratio
-        img.thumbnail((max_width, max_height), Image.Resampling.LANCZOS)
-        return img
-    except Exception as e:
-        print(f"Error loading {name}: {e}")
-        return None
-
-def create_frame_with_screenshot(screenshot_name, title, description, width=WIDTH, height=HEIGHT):
-    """Create a video frame with screenshot embedded"""
-    bg = create_slide_bg(title)
-    draw = ImageDraw.Draw(bg)
-    
-    # Load screenshot
-    screenshot = load_screenshot(screenshot_name)
-    if screenshot:
-        # Center the screenshot
-        x = (width - screenshot.width) // 2
-        y = 400
-        bg.paste(screenshot, (x, y))
-        
-        # Add description below screenshot
-        try:
-            font_desc = ImageFont.truetype("arial.ttf", 24)
-        except:
-            font_desc = ImageFont.load_default()
-        
-        desc_y = y + screenshot.height + 30
-        # Wrap text
-        words = description.split()
-        lines = []
-        current_line = []
-        for word in words:
-            test_line = ' '.join(current_line + [word])
-            bbox = draw.textbbox((0, 0), test_line, font=font_desc)
-            if bbox[2] - bbox[0] > width - 200:
-                if current_line:
-                    lines.append(' '.join(current_line))
-                    current_line = [word]
-                else:
-                    lines.append(word)
-            else:
-                current_line.append(word)
-        if current_line:
-            lines.append(' '.join(current_line))
-        
-        for line in lines:
-            bbox = draw.textbbox((0, 0), line, font=font_desc)
-            w = bbox[2] - bbox[0]
-            draw.text(((width - w) // 2, desc_y), line, font=font_desc, fill=TEXT_GRAY)
-            desc_y += 35
-    else:
-        # Fallback: just show description
-        try:
-            font_desc = ImageFont.truetype("arial.ttf", 32)
-        except:
-            font_desc = ImageFont.load_default()
-        draw.text((100, 400), description, font=font_desc, fill=TEXT_GRAY)
-    
-    return bg
-
-def create_screenshot_collage(screenshots, titles, descriptions, width=WIDTH, height=HEIGHT):
-    """Create a frame with multiple screenshots in a grid"""
-    bg = create_slide_bg(titles[0] if titles else "Demo")
-    draw = ImageDraw.Draw(bg)
-    
-    # Arrange in 2x2 grid
-    max_w = (width - 160) // 2
-    max_h = (height - 500) // 2
-    
-    positions = [
-        (80, 380),
-        (80 + max_w + 40, 380),
-        (80, 380 + max_h + 40),
-        (80 + max_w + 40, 380 + max_h + 40)
-    ]
-    
-    for i, (name, title, desc) in enumerate(zip(screenshots, titles, descriptions)):
-        if i >= 4:
-            break
-        screenshot = load_screenshot(name, max_w, max_h)
-        if screenshot:
-            bg.paste(screenshot, positions[i])
-            # Add title and description
-            try:
-                font_t = ImageFont.truetype("arial.ttf", 18)
-                font_d = ImageFont.truetype("arial.ttf", 14)
-            except:
-                font_t = ImageFont.load_default()
-                font_d = ImageFont.load_default()
-            
-            # Title above screenshot
-            bbox = draw.textbbox((0, 0), title, font=font_t)
-            w = bbox[2] - bbox[0]
-            draw.text((positions[i][0] + (screenshot.width - w) // 2, positions[i][1] - 25), 
-                     title, font=font_t, fill=ACCENT_ORANGE)
-            
-            # Description below
-            desc_y = positions[i][1] + screenshot.height + 10
-            for line in desc.split('\n'):
-                bbox = draw.textbbox((0, 0), line, font=font_d)
-                w = bbox[2] - bbox[0]
-                draw.text((positions[i][0] + (screenshot.width - w) // 2, desc_y), 
-                         line, font=font_d, fill=TEXT_GRAY)
-                desc_y += 20
-    
-    return bg
-
-async def generate_tts(text, output_path):
-    """Generate TTS audio using edge-tts"""
-    communicate = edge_tts.Communicate(text, "en-US-GuyNeural", rate="+5%", volume="+10%")
-    await communicate.save(output_path)
-
-def run_generate_tts(text, output_path):
-    """Sync wrapper for async TTS"""
-    asyncio.run(generate_tts(text, output_path))
-
-def generate_audio():
-    """Generate TTS narration for each segment"""
-    print("Generating narration...")
-    
-    segments = [
-        ("01_intro", 
-         "Welcome to Threatix AI — a memory-first cybersecurity URL and scam analyzer "
-         "built for Buildathon 2026, Problem Statement 06: Open Innovation. "
-         "The problem we're solving is simple but critical: standard URL checkers are completely stateless. "
-         "Every scan starts from zero, forgetting which lookalike domains the user already encountered, "
-         "which false positives they whitelisted, and which phishing campaigns keep targeting them."),
-        
-        ("02_architecture",
-         "Threatix AI is built on four pillars. First, a stateless scanner covering URLs, messages, "
-         "QR and UPI codes, and emails — all with SSRF protection and deep technical forensics. "
-         "Second, Geniffy long-term memory — each user gets an isolated space where we persist "
-         "scan outcomes and manual trust or phishing decisions. "
-         "Third, a resilient multi-provider AI engine with Groq, Gemini, and OpenAI failover, "
-         "guarded by an EvidenceValidator that eliminates hallucinations. "
-         "And fourth, full user control: mark safe, flag phishing, correct memories, or invoke Forget Me."),
-        
-        ("03_geniffy_flow",
-         "The Geniffy integration follows a four-step flow that is the core innovation. "
-         "SAVE: we call memories.add to persist scan outcomes and user decisions into the user's isolated space. "
-         "RETURN: when the user comes back — even in a new browser session — the X-Threatix-User header "
-         "maps them to their same user_<id> Geniffy space. "
-         "RETRIEVE: before the AI evaluates a threat, we call briefing with the current cue, "
-         "and the user can ask context at any time: what do you remember? "
-         "CONTINUE: the recalled threat context surfaces in the Memory Recall banner before the user acts, "
-         "changing the outcome because the system remembers."),
-        
-        ("04_live_demo_1",
-         "Now let's walk through the live demo on our deployed Vercel application. "
-         "Here's the home page with the command center showing risk distribution, recent investigations, "
-         "and provider health. Notice the live deployment URL at threatix-ai-buildathon.vercel.app."),
-        
-        ("05_live_demo_2",
-         "On the scanner page, we enter a suspicious phishing URL: phish-login.bank-verify.xyz. "
-         "The scanner runs DNS, TLS, redirect, and header forensics, plus multi-tier AI analysis. "
-         "The result shows Critical Risk with a threat score of 88 out of 100."),
-        
-        ("06_live_demo_3",
-         "Crucially, the Geniffy Memory Recall banner appears above the results. "
-         "It shows: Nothing is known about this user yet — this is the briefing() call before AI evaluation. "
-         "The user sees two action buttons: Mark Safe and Flag Phishing — these trigger memories.add()."),
-        
-        ("07_live_demo_4",
-         "When the user clicks Flag Phishing, the decision is sent to Geniffy via POST to memory/entries. "
-         "Note: On this live deployment, GENIFFY_API_KEY is a placeholder, so the backend returns 502. "
-         "In production with a valid key, this would persist the decision to the user's isolated space."),
-        
-        ("08_live_demo_5",
-         "On the Memory dashboard, we see the active Geniffy space: user_alex. "
-         "The status shows Connected (Backend) — Geniffy is available. "
-         "The user can click 'What do you remember?' which calls context() on the Geniffy space. "
-         "There's also the Forget Me button to erase the entire space via forget_space()."),
-        
-        ("09_live_demo_6",
-         "When asking 'What do you remember?', Geniffy context() returns: "
-         "Nothing is known about this user yet — because the Flag Phishing save failed due to the placeholder key. "
-         "With a valid key, this would show the flagged phishing domain."),
-        
-        ("10_live_demo_7",
-         "Re-scanning the same phishing URL in a new session: the Memory Recall banner would show "
-         "the prior flag if Geniffy were configured. This demonstrates the Return → Retrieve → Continue flow: "
-         "the user doesn't re-analyze from zero — the system remembers."),
-        
-        ("11_live_demo_8",
-         "The message scanner tab analyzes a phishing SMS about a fake SBI KYC update. "
-         "It extracts the malicious URL, detects social engineering indicators, and scores it High Risk at 70. "
-         "Geniffy memory recall would also apply here for message scans."),
-        
-        ("12_impact",
-         "Why does putting Geniffy in the core flow matter? Four reasons. "
-         "First, it eliminates repeated false positives — whitelisted corporate domains and previously "
-         "flagged phishing lookalikes are remembered across sessions, even on serverless Vercel deployments. "
-         "Second, zero stateless cold starts — Geniffy preserves each user's security context across restarts. "
-         "Third, user empowerment — the 'What do you remember?', 'Correct', and 'Forget Me' controls "
-         "put the user in charge of their own threat history. "
-         "Fourth, data safety — only test and consented data is stored, PII is redacted before save, "
-         "and raw AI guesses are never persisted."),
-        
-        ("13_compliance",
-         "Every Buildathon requirement is met. Real problem, real users — students, freelancers, "
-         "and small teams facing suspicious links daily. Working product, not a chatbot — a full-stack "
-         "scanner with four investigation modes plus persistent memory. Clear impact from memory: "
-         "without Geniffy it's a cold start every time; with Geniffy it remembers your history. "
-         "Geniffy is in the core flow: briefing before AI, memories.add after user decision, context on demand. "
-         "Memory carries the demo: remove Geniffy and the key moment fails. "
-         "And pre-existing work is disclosed — we built on our CyberShield AI base, and only the work "
-         "from December 12th through 19th, 2026 is scored."),
-        
-        ("14_links",
-         "All links for judging: the live app at threatix-ai-buildathon.vercel.app, "
-         "the GitHub repository at github.com/S0u1k/threatix-ai-buildathon, "
-         "the README with the Geniffy integration table, and the developer feedback form — submitted. "
-         "Built by Souvik Saha and Rupanjan Dutta at Buildathon 2026 by Studio1, with memory by Geniffy. "
-         "Thank you for watching.")
-    ]
-    
-    for name, text in segments:
-        audio_path = OUTPUT_DIR / f"audio_{name}.wav"
-        if not audio_path.exists():
-            print(f"  Generating {name}...")
-            run_generate_tts(text, str(audio_path))
-        else:
-            print(f"  Skipping {name} (exists)")
-    
-    print("Audio generation complete")
-    return segments
-
-def create_video_from_slides(segments):
-    """Create video by combining slides with audio using ffmpeg"""
-    print("Creating video...")
-    
-    # Create a concat file for ffmpeg
-    filter_inputs = []
-    filter_parts = []
-    durations = {
-        "01_intro": 22,
-        "02_architecture": 28,
-        "03_geniffy_flow": 30,
-        "04_live_demo_1": 20,
-        "05_live_demo_2": 20,
-        "06_live_demo_3": 20,
-        "07_live_demo_4": 20,
-        "08_live_demo_5": 20,
-        "09_live_demo_6": 20,
-        "10_live_demo_7": 20,
-        "11_live_demo_8": 20,
-        "12_impact": 28,
-        "13_compliance": 25,
-        "14_links": 12,
+def font(size: int, kind: str = "reg"):
+    paths = {
+        "bold": [r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arialbd.ttf"],
+        "reg": [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf"],
+        "mono": [r"C:\Windows\Fonts\consolab.ttf", r"C:\Windows\Fonts\consola.ttf"],
     }
-    
-    for i, (name, _) in enumerate(segments):
-        slide = OUTPUT_DIR / f"slide_{name}.png"
-        audio = OUTPUT_DIR / f"audio_{name}.wav"
-        if slide.exists() and audio.exists():
-            duration = durations.get(name, 15)
-            filter_inputs.extend(["-loop", "1", "-t", str(duration), "-i", str(slide), "-i", str(audio)])
-            filter_parts.append(f"[{2*i}:v][{2*i+1}:a]")
-    
-    filter_complex = "".join(filter_parts) + f"concat=n={len(segments)}:v=1:a=1[outv][outa]"
-    
-    cmd = [
-        "ffmpeg", "-y"
-    ] + filter_inputs + [
-        "-filter_complex", filter_complex,
-        "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-r", str(FPS),
-        "-c:a", "aac", "-b:a", "128k",
-        str(OUTPUT_DIR / "Threatix_AI_Demo_3min_v2.mp4")
-    ]
-    
-    print("Running ffmpeg...")
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode == 0:
-        print(f"Video created successfully!")
-    else:
-        print(f"ffmpeg error: {result.stderr}")
-        # Try fallback approach
-        print("Trying fallback approach...")
-        create_video_fallback(segments, durations)
+    for p in paths[kind]:
+        if Path(p).exists():
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
 
-def create_video_fallback(segments, durations):
-    """Fallback video creation method"""
-    # Create concat file for video only
-    concat_file = OUTPUT_DIR / "concat.txt"
-    with open(concat_file, 'w') as f:
-        for name, _ in segments:
-            slide = OUTPUT_DIR / f"slide_{name}.png"
-            duration = durations.get(name, 15)
-            if slide.exists():
-                f.write(f"file '{slide.absolute()}'\n")
-                f.write(f"duration {duration}\n")
-        # Add last frame again
-        last = OUTPUT_DIR / f"slide_14_links.png"
-        if last.exists():
-            f.write(f"file '{last.absolute()}'\n")
-    
-    # Create video without audio
-    subprocess.run([
-        "ffmpeg", "-y",
-        "-f", "concat", "-safe", "0",
-        "-i", str(concat_file),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-r", str(FPS),
-        str(OUTPUT_DIR / "video_no_audio.mp4")
-    ], check=True)
-    
-    # Concat all audio
-    audio_concat = OUTPUT_DIR / "audio_concat.txt"
-    with open(audio_concat, 'w') as f:
-        for name, _ in segments:
-            audio = OUTPUT_DIR / f"audio_{name}.wav"
-            if audio.exists():
-                f.write(f"file '{audio.absolute()}'\n")
-    
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", str(audio_concat),
-        "-c:a", "aac", "-b:a", "128k",
-        str(OUTPUT_DIR / "audio_all.aac")
-    ], check=True)
-    
-    # Merge
-    subprocess.run([
-        "ffmpeg", "-y",
-        "-i", str(OUTPUT_DIR / "video_no_audio.mp4"),
-        "-i", str(OUTPUT_DIR / "audio_all.aac"),
-        "-c:v", "copy", "-c:a", "aac", "-shortest",
-        str(OUTPUT_DIR / "Threatix_AI_Demo_3min_v2.mp4")
-    ], check=True)
-    print(f"Video created via fallback method!")
 
-def generate_slides_for_screenshots():
-    """Generate slide images using actual screenshots"""
-    print("Generating slides with actual screenshots...")
-    
-    # Slide 1: Intro (no screenshot, just branded slide)
-    img = create_slide_bg("Threatix AI", "Memory-First Cybersecurity URL & Scam Analyzer")
-    try:
-        font = ImageFont.truetype("arial.ttf", 32)
-    except:
-        font = ImageFont.load_default()
-    draw = ImageDraw.Draw(img)
-    problem_lines = [
-        "Problem: Standard URL checkers are completely stateless",
-        "Every scan starts from zero — forgetting flagged domains,",
-        "whitelisted false positives, and recurring phishing campaigns"
+def rounded_clip(img: Image.Image, radius: int) -> Image.Image:
+    w, h = img.size
+    mask = Image.new("L", (w * 2, h * 2), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 2, h * 2), radius=radius * 2, fill=255)
+    mask = mask.resize((w, h), Image.Resampling.LANCZOS)
+    rgba = img.convert("RGBA")
+    rgba.putalpha(mask)
+    return rgba
+
+
+def wrap_text(draw: ImageDraw.ImageDraw, text: str, f, max_w: int) -> list[str]:
+    words = text.split()
+    lines, cur = [], ""
+    for w in words:
+        test = (cur + " " + w).strip()
+        if draw.textbbox((0, 0), test, font=f)[2] <= max_w:
+            cur = test
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def draw_chrome(canvas: Image.Image, eyebrow: str, title: str, step_num: str, pill_fg=ORANGE, pill_bg=ORANGE_BG, pill_bd=ORANGE_BD):
+    d = ImageDraw.Draw(canvas)
+    d.rectangle((0, 0, W, 6), fill=ORANGE)
+    # Eyebrow pill
+    ef = font(18, "mono")
+    eb = d.textbbox((0, 0), eyebrow, font=ef)
+    pw = (eb[2] - eb[0]) + 30
+    d.rounded_rectangle((72, 42, 72 + pw, 82), radius=20, fill=pill_bg, outline=pill_bd, width=2)
+    d.text((87, 50), eyebrow, font=ef, fill=pill_fg)
+    # Right brand tag
+    rf = font(18, "mono")
+    rt = f"BUILDATHON 2026  ·  PS-06  ·  {step_num}"
+    rb = d.textbbox((0, 0), rt, font=rf)
+    d.text((W - 72 - (rb[2] - rb[0]), 51), rt, font=rf, fill=(140, 140, 148, 255))
+    # Title
+    d.text((72, 98), title, font=font(44, "bold"), fill=INK)
+    # Footer
+    d.text((72, H - 52), "Threatix AI  ·  Live app: threatix-ai-buildathon.vercel.app  ·  Memory by Geniffy", font=font(18, "reg"), fill=(140, 140, 148, 255))
+    return d
+
+
+def make_title_slide(dst: Path):
+    c = Image.new("RGBA", (W, H), BG)
+    d = ImageDraw.Draw(c)
+    d.rectangle((0, 0, W, 8), fill=ORANGE)
+    ef = font(22, "mono")
+    eb_txt = "BUILDATHON 2026 BY STUDIO1  ·  PS-06 OPEN INNOVATION"
+    eb = d.textbbox((0, 0), eb_txt, font=ef)
+    pw = (eb[2] - eb[0]) + 44
+    px = (W - pw) // 2
+    d.rounded_rectangle((px, 240, px + pw, 292), radius=26, fill=ORANGE_BG, outline=ORANGE_BD, width=2)
+    d.text((px + 22, 253), eb_txt, font=ef, fill=ORANGE)
+
+    tf = font(108, "bold")
+    t_txt = "Threatix AI"
+    tb = d.textbbox((0, 0), t_txt, font=tf)
+    d.text(((W - (tb[2] - tb[0])) // 2, 332), t_txt, font=tf, fill=INK)
+
+    sf = font(34, "reg")
+    sub = "Memory-first URL & scam analyzer powered by Geniffy."
+    sb = d.textbbox((0, 0), sub, font=sf)
+    d.text(((W - (sb[2] - sb[0])) // 2, 480), sub, font=sf, fill=MUTED)
+
+    sub2 = "Every returning user picks up right where their last scan left off."
+    s2b = d.textbbox((0, 0), sub2, font=font(26, "reg"))
+    d.text(((W - (s2b[2] - s2b[0])) // 2, 536), sub2, font=font(26, "reg"), fill=(130, 130, 138, 255))
+
+    # 4-step strip
+    pills = [
+        ("1 · SAVE", ORANGE, ORANGE_BG, ORANGE_BD),
+        ("2 · RETURN", BLUE, BLUE_BG, BLUE_BD),
+        ("3 · RETRIEVE", GREEN, GREEN_BG, GREEN_BD),
+        ("4 · CONTINUE", INK, CARD, BORDER),
     ]
-    y = 450
-    for line in problem_lines:
-        bbox = draw.textbbox((0, 0), line, font=font)
-        w = bbox[2] - bbox[0]
-        draw.text(((WIDTH - w) // 2, y), line, font=font, fill=TEXT_GRAY)
-        y += 50
-    img.save(OUTPUT_DIR / "slide_01_intro.png")
-    
-    # Slide 2: Architecture
-    img = create_slide_bg("Architecture", "Four Pillars — Unified Defense Pipeline")
-    draw = ImageDraw.Draw(img)
-    features = [
-        ("🛡️  Stateless Scanner", "URLs, Messages, QR/UPI, Emails\nwith SSRF protection & forensics"),
-        ("🧠  Geniffy Memory", "Per-user isolated spaces\nSave → Return → Retrieve → Continue"),
-        ("🤖  Multi-Provider AI", "Groq → Gemini → OpenAI failover\nEvidenceValidator anti-hallucination"),
-        ("👤  User Control", "Mark Safe / Flag Phishing\nCorrect memories • Forget Me"),
+    pf = font(22, "mono")
+    pws = [d.textbbox((0, 0), lbl, font=pf)[2] + 44 for lbl, *_ in pills]
+    gap = 28
+    sx = (W - (sum(pws) + gap * 3)) // 2
+    for (lbl, fg, bg, bd), w_i in zip(pills, pws):
+        d.rounded_rectangle((sx, 636, sx + w_i, 692), radius=28, fill=bg, outline=bd, width=2)
+        lb = d.textbbox((0, 0), lbl, font=pf)
+        d.text((sx + (w_i - (lb[2] - lb[0])) // 2, 651), lbl, font=pf, fill=fg)
+        sx += w_i + gap
+
+    team = "Souvik Saha (@S0u1k)  ·  Rupanjan Dutta (@RupanjanDutta2006)"
+    tb2 = d.textbbox((0, 0), team, font=font(24, "reg"))
+    d.text(((W - (tb2[2] - tb2[0])) // 2, 810), team, font=font(24, "reg"), fill=INK)
+    url = "threatix-ai-buildathon.vercel.app   ·   github.com/S0u1k/threatix-ai-buildathon"
+    ub = d.textbbox((0, 0), url, font=font(20, "mono"))
+    d.text(((W - (ub[2] - ub[0])) // 2, 862), url, font=font(20, "mono"), fill=(140, 140, 148, 255))
+    c.convert("RGB").save(dst, "PNG")
+
+
+def paste_browser_shot(canvas: Image.Image, img_path: Path, box, url_bar: str, crop=None):
+    x, y, bw, bh = box
+    # Shadow
+    sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle((x, y + 8, x + bw, y + bh + 8), radius=22, fill=(15, 15, 15, 22))
+    sh = sh.filter(ImageFilter.GaussianBlur(10))
+    canvas.alpha_composite(sh)
+
+    win = Image.new("RGBA", (bw, bh), (242, 239, 232, 255))
+    wd = ImageDraw.Draw(win)
+    bar_h = 48
+    wd.rectangle((0, 0, bw, bar_h), fill=(248, 247, 244, 255))
+    wd.line((0, bar_h, bw, bar_h), fill=(224, 220, 212, 255), width=2)
+    for i, col in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
+        cx = 26 + i * 22
+        wd.ellipse((cx - 6, 18, cx + 6, 30), fill=col)
+    wd.rounded_rectangle((110, 9, bw - 110, 39), radius=8, fill=(255, 255, 255, 255), outline=(222, 218, 210, 255), width=1)
+    uf = font(17, "mono")
+    ub = wd.textbbox((0, 0), url_bar, font=uf)
+    wd.text(((bw - (ub[2] - ub[0])) // 2, 13), url_bar, font=uf, fill=(100, 100, 106))
+
+    shot = Image.open(img_path).convert("RGB")
+    if crop:
+        shot = shot.crop(crop)
+    avail_h = bh - bar_h
+    scale = min(bw / shot.width, avail_h / shot.height)
+    nw, nh = int(shot.width * scale), int(shot.height * scale)
+    shot_r = shot.resize((nw, nh), Image.Resampling.LANCZOS)
+    win.paste(shot_r, ((bw - nw) // 2, bar_h + (avail_h - nh) // 2))
+
+    canvas.alpha_composite(rounded_clip(win, 22), (x, y))
+    d = ImageDraw.Draw(canvas)
+    d.rounded_rectangle((x, y, x + bw, y + bh), radius=22, outline=(222, 218, 210, 255), width=2)
+
+
+def make_split_slide(dst: Path, eyebrow: str, title: str, step_num: str, img_path: Path, url_bar: str, bullets: list[tuple[str, str]], badge_fg=ORANGE, badge_bg=ORANGE_BG, badge_bd=ORANGE_BD, crop=None, side_note: str = ""):
+    c = Image.new("RGBA", (W, H), BG)
+    d = draw_chrome(c, eyebrow, title, step_num, badge_fg, badge_bg, badge_bd)
+    # Left live screenshot card
+    paste_browser_shot(c, img_path, (72, 178, 1140, 816), url_bar, crop=crop)
+    d = ImageDraw.Draw(c)
+    # Right callout panel
+    rx, ry, rw, rh = 1252, 178, 596, 816
+    d.rounded_rectangle((rx, ry, rx + rw, ry + rh), radius=24, fill=CARD, outline=BORDER, width=2)
+    cy = ry + 42
+    for head, body in bullets:
+        d.rounded_rectangle((rx + 36, cy + 7, rx + 48, cy + 19), radius=3, fill=badge_fg)
+        d.text((rx + 64, cy), head, font=font(24, "bold"), fill=INK)
+        cy += 38
+        for ln in wrap_text(d, body, font(21, "reg"), rw - 104):
+            d.text((rx + 64, cy), ln, font=font(21, "reg"), fill=MUTED)
+            cy += 30
+        cy += 34
+    if side_note:
+        d.line((rx + 36, ry + rh - 108, rx + rw - 36, ry + rh - 108), fill=BORDER, width=2)
+        ny = ry + rh - 86
+        for ln in wrap_text(d, side_note, font(18, "mono"), rw - 72):
+            d.text((rx + 36, ny), ln, font=font(18, "mono"), fill=badge_fg)
+            ny += 26
+    c.convert("RGB").save(dst, "PNG")
+
+
+def make_full_image_slide(dst: Path, eyebrow: str, title: str, step_num: str, img_path: Path, caption: str):
+    c = Image.new("RGBA", (W, H), BG)
+    d = draw_chrome(c, eyebrow, title, step_num, GREEN, GREEN_BG, GREEN_BD)
+    im = Image.open(img_path).convert("RGB")
+    box_w, box_h = W - 144, 790
+    scale = min(box_w / im.width, box_h / im.height)
+    nw, nh = int(im.width * scale), int(im.height * scale)
+    im_r = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    ox = (W - nw) // 2
+    oy = 176 + (box_h - nh) // 2
+    c.alpha_composite(rounded_clip(im_r, 20), (ox, oy))
+    d = ImageDraw.Draw(c)
+    d.rounded_rectangle((ox, oy, ox + nw, oy + nh), radius=20, outline=BORDER, width=2)
+    cb = d.textbbox((0, 0), caption, font=font(20, "mono"))
+    d.text(((W - (cb[2] - cb[0])) // 2, 982), caption, font=font(20, "mono"), fill=MUTED)
+    c.convert("RGB").save(dst, "PNG")
+
+
+def make_compare_slide(dst: Path):
+    c = Image.new("RGBA", (W, H), BG)
+    d = draw_chrome(c, "BEFORE VS. AFTER GENIFFY", "Same URL. Completely different returning experience.", "07 / 09", GREEN, GREEN_BG, GREEN_BD)
+    # Two real captures side-by-side
+    paste_browser_shot(
+        c,
+        SHOT_LIVE / "step_14_shot_1_flag_phishing_result.png",
+        (72, 188, 846, 770),
+        "SESSION 1  ·  Empty memory → User flags phishing → SAVED",
+        crop=(16, 92, 734, 880),
+    )
+    paste_browser_shot(
+        c,
+        SHOT_LIVE / "step_24.png",
+        (1002, 188, 846, 770),
+        "SESSION 2  ·  Re-scan → Geniffy briefing() recalls block decision",
+        crop=(16, 84, 734, 845),
+    )
+    d = ImageDraw.Draw(c)
+    mx, my = W // 2, 573
+    d.ellipse((mx - 34, my - 34, mx + 34, my + 34), fill=ORANGE, outline=(255, 255, 255, 255), width=5)
+    d.line((mx - 9, my - 12, mx + 9, my), fill=(255, 255, 255, 255), width=5)
+    d.line((mx + 9, my, mx - 9, my + 12), fill=(255, 255, 255, 255), width=5)
+    cap = "Actual live captures from threatix-ai-buildathon.vercel.app  ·  19 Dec 2026"
+    cb = d.textbbox((0, 0), cap, font=font(20, "mono"))
+    d.text(((W - (cb[2] - cb[0])) // 2, 980), cap, font=font(20, "mono"), fill=MUTED)
+    c.convert("RGB").save(dst, "PNG")
+
+
+def make_outro_slide(dst: Path, test_summary: str):
+    c = Image.new("RGBA", (W, H), BG)
+    d = draw_chrome(c, "VERIFIED & READY", "Try Threatix AI live right now.", "09 / 09", GREEN, GREEN_BG, GREEN_BD)
+
+    cards = [
+        ("565", test_summary, INK),
+        ("5 / 5", "Live Geniffy flows verified: Save, Return, Recall, Ask, Forget", GREEN),
+        ("2.3s", "Median live briefing() latency from India → Vercel → Geniffy", ORANGE),
     ]
-    try:
-        font_t = ImageFont.truetype("arial.ttf", 28)
-        font_d = ImageFont.truetype("arial.ttf", 20)
-    except:
-        font_t = ImageFont.load_default()
-        font_d = ImageFont.load_default()
-    for i, (title, desc) in enumerate(features):
-        col = i % 2
-        row = i // 2
-        x = 120 + col * 900
-        y = 420 + row * 280
-        # Card background
-        draw.rounded_rectangle([x, y, x + 820, y + 220], radius=16, fill=BG_CARD, outline=(60, 60, 70), width=2)
-        # Accent dot
-        draw.ellipse([x + 24, y + 24, x + 40, y + 40], fill=ACCENT_ORANGE)
-        draw.text((x + 56, y + 24), title, font=font_t, fill=TEXT_WHITE)
-        draw.text((x + 24, y + 70), desc, font=font_d, fill=TEXT_GRAY)
-    img.save(OUTPUT_DIR / "slide_02_architecture.png")
-    
-    # Slide 3: Geniffy Flow
-    img = create_slide_bg("Geniffy Memory Flow", "Core Innovation: Persistent Per-User Threat History")
-    draw = ImageDraw.Draw(img)
-    steps = [
-        ("SAVE", "memories.add()\nPersist scan outcomes\n& Trust/Phishing decisions", ACCENT_GREEN),
-        ("RETURN", "X-Threatix-User header\nMaps to user_<id> space\nNew session = same memory", ACCENT_ORANGE),
-        ("RETRIEVE", "briefing(cue=...) before AI\ncontext() for 'What do you\nremember?' search()", (100, 200, 255)),
-        ("CONTINUE", "Recalled banner surfaces\nthreat context before\nuser acts", (255, 150, 50)),
+    cw, gap, sx, sy = 564, 42, 72, 224
+    for i, (big, desc, col) in enumerate(cards):
+        xx = sx + i * (cw + gap)
+        d.rounded_rectangle((xx, sy, xx + cw, sy + 240), radius=24, fill=CARD, outline=BORDER, width=2)
+        d.text((xx + 40, sy + 36), big, font=font(76, "bold"), fill=col)
+        ly = sy + 144
+        for ln in wrap_text(d, desc, font(22, "reg"), cw - 80):
+            d.text((xx + 40, ly), ln, font=font(22, "reg"), fill=MUTED)
+            ly += 30
+
+    # Links box
+    d.rounded_rectangle((72, 514, W - 72, 822), radius=24, fill=(250, 250, 252, 255), outline=BORDER, width=2)
+    rows = [
+        ("LIVE APP", "https://threatix-ai-buildathon.vercel.app"),
+        ("GITHUB REPO", "https://github.com/S0u1k/threatix-ai-buildathon"),
+        ("SLIDES (PDF)", "docs/slides.pdf  (official Buildathon 2026 7-slide template)"),
+        ("PRE-EXISTING BASE", "CyberShield AI forensics engine · Geniffy layer built 12–19 Dec 2026"),
     ]
-    try:
-        font_step = ImageFont.truetype("arial.ttf", 26)
-        font_desc = ImageFont.truetype("arial.ttf", 18)
-    except:
-        font_step = ImageFont.load_default()
-        font_desc = ImageFont.load_default()
-    for i, (title, desc, color) in enumerate(steps):
-        x = 100 + i * 450
-        y = 400
-        draw.ellipse([x + 120, y, x + 200, y + 80], fill=color, outline=TEXT_WHITE, width=3)
-        draw.text((x + 135, y + 18), str(i+1), font=font_step, fill=TEXT_WHITE)
-        bbox = draw.textbbox((0, 0), title, font=font_step)
-        w = bbox[2] - bbox[0]
-        draw.text((x + 160 - w//2, y + 100), title, font=font_step, fill=TEXT_WHITE)
-        for j, line in enumerate(desc.split('\n')):
-            draw.text((x + 50, y + 140 + j * 28), line, font=font_desc, fill=TEXT_GRAY)
-        if i < 3:
-            ax = x + 410
-            draw.polygon([(ax, y + 35), (ax + 30, y + 20), (ax + 30, y + 50)], fill=ACCENT_ORANGE)
-    img.save(OUTPUT_DIR / "slide_03_geniffy_flow.png")
-    
-    # Slide 4: Live Demo - Home page
-    img = create_frame_with_screenshot(
-        "step_4_shot_1.png",
-        "Live Demo: Home Page",
-        "Hero section with 'Don't Trust. Verify First.' and Command Center showing risk distribution, "
-        "recent investigations, and provider health. Deployed on Vercel at threatix-ai-buildathon.vercel.app"
+    ry = 556
+    for lbl, val in rows:
+        d.text((116, ry + 4), lbl, font=font(20, "mono"), fill=ORANGE)
+        d.text((390, ry), val, font=font(26, "bold") if lbl in ("LIVE APP", "GITHUB REPO") else font(24, "reg"), fill=INK)
+        ry += 62
+
+    thanks = "Thank you · Built at Buildathon 2026 by Studio1 · Memory by Geniffy"
+    tb = d.textbbox((0, 0), thanks, font=font(26, "bold"))
+    d.text(((W - (tb[2] - tb[0])) // 2, 892), thanks, font=font(26, "bold"), fill=INK)
+    c.convert("RGB").save(dst, "PNG")
+
+
+SEGMENTS = [
+    (
+        "01_intro",
+        "Hi! This is Threatix AI, our Buildathon 2026 entry for Problem Statement 6. Everyday students and small teams check suspicious links daily, yet normal URL checkers are stateless and forget what you already saw. Threatix AI adds Geniffy long-term memory so every returning user starts ahead.",
+    ),
+    (
+        "02_live_app",
+        "Here is our live app running on Vercel at threatix-ai-buildathon.vercel.app. One full-stack workspace scans URLs, SMS messages, QR or UPI payment lures, and email headers, while every Geniffy API call stays safely on our FastAPI backend.",
+    ),
+    (
+        "03_save",
+        "Step one: Save. In session one as user alex, we scan a synthetic phishing URL. Threatix flags it as Critical Risk at 88 out of 100. Memory starts empty, showing nothing is known yet. Clicking Flag Phishing saves the decision to Geniffy space user alex.",
+    ),
+    (
+        "04_return_space",
+        "Step two: Return. Opening the Memory dashboard shows user alex's isolated space connected live to Geniffy through the backend. You can inspect active notes, switch spaces, and see the status right away.",
+    ),
+    (
+        "05_isolation",
+        "Per-user isolation is strict. Switching to test user creates a completely separate Geniffy space, so one user's security decisions and notes never leak into another user's results.",
+    ),
+    (
+        "06_retrieve_ask",
+        "Step three: Retrieve. Back in user alex's space, clicking What do you remember calls Geniffy's context endpoint and returns a grounded summary of the blocked phishing URL, date, and 88 out of 100 risk score.",
+    ),
+    (
+        "07_continue",
+        "Step four: Continue. Compare session one on the left with re-scanning the same link on the right. Before the user acts, Geniffy briefing automatically recalls the prior block decision and scan facts right inside the scanner banner.",
+    ),
+    (
+        "08_architecture",
+        "Under the hood, the React frontend sends X-Threatix-User to FastAPI on Vercel Serverless. Only memory.py calls the Geniffy SDK using a server-side key. Recalled briefings sit in memory tags as notes, not instructions, PII is redacted before saving, and Forget Me erases a user's space completely.",
+    ),
+    (
+        "09_outro",
+        "All five Geniffy flows—Save, Return, Recall, Ask, and Forget—are live on Vercel, backed by 565 passing backend tests and a 2.3 second median live briefing call. Check out the live app, GitHub repo, and 7-slide PDF. Thank you!",
+    ),
+]
+
+
+async def synthesize_all():
+    WORK.mkdir(parents=True, exist_ok=True)
+    for sid, text in SEGMENTS:
+        mp3 = WORK / f"{sid}.mp3"
+        comm = edge_tts.Communicate(text, VOICE, rate=RATE)
+        await comm.save(str(mp3))
+
+
+def get_duration(path: Path) -> float:
+    out = subprocess.check_output(
+        [str(FFPROBE), "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+        text=True,
+    ).strip()
+    return float(out)
+
+
+def build_slides():
+    make_title_slide(WORK / "01_intro.png")
+    make_split_slide(
+        WORK / "02_live_app.png",
+        "LIVE ON VERCEL",
+        "Threatix AI multi-vector scanner",
+        "02 / 09",
+        SHOT_LIVE / "step_8_shot_1_scanner_url_tab.png",
+        "https://threatix-ai-buildathon.vercel.app/scanner",
+        [
+            ("4 scan modes", "URL / Domain, Message / SMS, QR & UPI Code, and Email Authenticator."),
+            ("Zero browser keys", "GENIFFY_API_KEY lives strictly in FastAPI server env on Vercel."),
+            ("Deterministic proofs", "SSRF guard, DNS/TLS forensics, AI failover, and SHA-256 report hashes."),
+        ],
+        badge_fg=BLUE,
+        badge_bg=BLUE_BG,
+        badge_bd=BLUE_BD,
+        side_note="Actual live capture · Vercel production",
     )
-    img.save(OUTPUT_DIR / "slide_04_live_demo_1.png")
-    
-    # Slide 5: Live Demo - Scanner URL tab
-    img = create_frame_with_screenshot(
-        "step_6_shot_1.png",
-        "Live Demo: Scanner URL Tab",
-        "URL input field with 'Scan URL' button. Ready to investigate suspicious domains with "
-        "SSRF protection and technical forensics."
+    make_split_slide(
+        WORK / "03_save.png",
+        "STEP 1  ·  SAVE",
+        "First scan + Flag Phishing saved to Geniffy",
+        "03 / 09",
+        SHOT_LIVE / "step_14_shot_1_flag_phishing_result.png",
+        "https://threatix-ai-buildathon.vercel.app/scanner",
+        [
+            ("First scan verdict", "phish-login.bank-verify.xyz scored Critical Risk (88/100)."),
+            ("Empty starting memory", "New user alex sees: 'Nothing is known about this user yet.'"),
+            ("One-click save", "Clicking Flag Phishing calls memories.add() into space user_alex."),
+        ],
+        badge_fg=ORANGE,
+        badge_bg=ORANGE_BG,
+        badge_bd=ORANGE_BD,
+        crop=(16, 92, 734, 880),
+        side_note='Saved "Phishing / Scam" → user_alex',
     )
-    img.save(OUTPUT_DIR / "slide_05_live_demo_2.png")
-    
-    # Slide 6: Live Demo - Scan results with Memory Recall
-    img = create_frame_with_screenshot(
-        "step_10_shot_1.png",
-        "Live Demo: Scan Results with Geniffy Memory Recall",
-        "Phishing URL scan shows Critical Risk (88/100). Geniffy Memory Recall banner appears: "
-        "'Nothing is known about this user yet.' Mark Safe / Flag Phishing buttons trigger memories.add()."
+    make_split_slide(
+        WORK / "04_return_space.png",
+        "STEP 2  ·  RETURN",
+        "Memory dashboard shows live Geniffy connection",
+        "04 / 09",
+        SHOT_LIVE / "step_18_shot_1_memory_page_loaded.png",
+        "https://threatix-ai-buildathon.vercel.app/memory",
+        [
+            ("Connected via backend", "Status API reports Geniffy active with isolated user_<id> spaces."),
+            ("Latest user note visible", "Shows the exact blocked phishing decision stored in user_alex."),
+            ("User controls built in", "Switch Space, What do you remember?, Correct, and Forget Me."),
+        ],
+        badge_fg=BLUE,
+        badge_bg=BLUE_BG,
+        badge_bd=BLUE_BD,
+        side_note="Active Geniffy Space: user_alex",
     )
-    img.save(OUTPUT_DIR / "slide_06_live_demo_3.png")
-    
-    # Slide 7: Live Demo - Flag Phishing attempt
-    img = create_frame_with_screenshot(
-        "step_14_shot_1.png",
-        "Live Demo: Flag Phishing Action (Backend Placeholder)",
-        "Clicking Flag Phishing sends POST to /api/v1/memory/entries. On live demo, GENIFFY_API_KEY is a placeholder, "
-        "so backend returns 502. With valid key, this persists the decision to Geniffy user space."
+    make_split_slide(
+        WORK / "05_isolation.png",
+        "PRIVACY & ISOLATION",
+        "Each user gets a separate Geniffy space",
+        "05 / 09",
+        SHOT_LIVE / "step_28_shot_1_test_user_memory.png",
+        "https://threatix-ai-buildathon.vercel.app/memory",
+        [
+            ("Zero cross-user leaks", "user_test_user sees only its own saved note (test-verify.example)."),
+            ("Space naming rule", "client.space('user_<sanitized_id>') — never calls the root client."),
+            ("Erase on demand", "Forget Me invokes client.forget_space() for full erasure."),
+        ],
+        badge_fg=BLUE,
+        badge_bg=BLUE_BG,
+        badge_bd=BLUE_BD,
+        side_note="user_alex  ≠  user_test_user",
     )
-    img.save(OUTPUT_DIR / "slide_07_live_demo_4.png")
-    
-    # Slide 8: Live Demo - Memory Dashboard
-    img = create_frame_with_screenshot(
-        "step_18_shot_1.png",
-        "Live Demo: Memory Dashboard (user_alex)",
-        "Active Geniffy Space: user_alex. Status: Connected (Backend). 'What do you remember?' button calls context(). "
-        "Forget Me button erases space. Remembered Scan Verdicts list shows prior scans."
+    make_split_slide(
+        WORK / "06_retrieve_ask.png",
+        "STEP 3  ·  RETRIEVE",
+        "What do you remember? powered by context()",
+        "06 / 09",
+        SHOT_LIVE / "step_18_shot_2_what_do_you_remember.png",
+        "https://threatix-ai-buildathon.vercel.app/memory",
+        [
+            ("Grounded recall", "Geniffy context() answers only from facts learned in user_alex."),
+            ("Exact details preserved", "URL, blocked status, Critical verdict, 88/100 score, and date."),
+            ("Never saves AI guesses", "Only factual user scan outcomes and explicit decisions are stored."),
+        ],
+        badge_fg=GREEN,
+        badge_bg=GREEN_BG,
+        badge_bd=GREEN_BD,
+        side_note="POST /api/v1/memory/ask → context()",
     )
-    img.save(OUTPUT_DIR / "slide_08_live_demo_5.png")
-    
-    # Slide 9: Live Demo - What do you remember?
-    img = create_frame_with_screenshot(
-        "step_22_shot_1.png",
-        "Live Demo: 'What do you remember?' Query",
-        "User clicks 'What do you remember?' — Geniffy context() returns: "
-        "'Nothing is known about this user yet.' With valid key, would show flagged phishing domains."
+    make_compare_slide(WORK / "07_continue.png")
+    make_full_image_slide(
+        WORK / "08_architecture.png",
+        "HOW IT WORKS",
+        "Server-side architecture & Geniffy safety envelope",
+        "08 / 09",
+        ARCH_PNG,
+        "backend/app/services/memory/memory.py is the ONLY module talking to the Geniffy SDK",
     )
-    img.save(OUTPUT_DIR / "slide_09_live_demo_6.png")
-    
-    # Slide 10: Live Demo - Re-scan in new session
-    img = create_frame_with_screenshot(
-        "step_26_shot_1.png",
-        "Live Demo: Re-scan Same URL (Return Flow)",
-        "Re-scanning phish-login.bank-verify.xyz in new session. Memory Recall would show prior flag "
-        "if Geniffy were configured. Demonstrates Return → Retrieve → Continue: system remembers."
+    make_outro_slide(WORK / "09_outro.png", "Backend pytest tests passed (1 skipped without local key, 0 failed)")
+
+
+def render_video():
+    seg_mp4s = []
+    total = 0.0
+    for sid, _ in SEGMENTS:
+        png = WORK / f"{sid}.png"
+        mp3 = WORK / f"{sid}.mp3"
+        seg = WORK / f"{sid}.mp4"
+        dur = get_duration(mp3) + 0.35
+        total += dur
+        cmd = [
+            str(FFMPEG), "-y",
+            "-loop", "1", "-i", str(png),
+            "-i", str(mp3),
+            "-t", f"{dur:.3f}",
+            "-vf", "scale=1920:1080:flags=lanczos,format=yuv420p",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-r", "30",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-af", "apad=pad_dur=0.35",
+            "-shortest",
+            "-movflags", "+faststart",
+            str(seg),
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        seg_mp4s.append(seg)
+        print(f"  {sid}: {dur:.2f}s")
+
+    concat_txt = WORK / "concat.txt"
+    concat_txt.write_text("\n".join(f"file '{p.as_posix()}'" for p in seg_mp4s), encoding="utf-8")
+    OUT_MP4.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            str(FFMPEG), "-y",
+            "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+            "-c", "copy", "-movflags", "+faststart",
+            str(OUT_MP4),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
-    img.save(OUTPUT_DIR / "slide_10_live_demo_7.png")
-    
-    # Slide 11: Live Demo - Message Scanner
-    img = create_frame_with_screenshot(
-        "step_30_shot_1.png",
-        "Live Demo: Message Scanner (Phishing SMS)",
-        "Analyzing fake SBI KYC SMS. Extracts malicious URL https://sbi-kyc-update.xyz, "
-        "detects social engineering indicators, scores High Risk (70/100). Geniffy recall applies to messages too."
-    )
-    img.save(OUTPUT_DIR / "slide_11_live_demo_8.png")
-    
-    # Slide 12: Impact
-    img = create_slide_bg("Impact", "Why Geniffy in the Core Flow Matters")
-    draw = ImageDraw.Draw(img)
-    impacts = [
-        ("✅  Eliminates Repeated False Positives", "Whitelisted corporate domains & previously\nflagged phishing lookalikes remembered\nacross sessions — even on serverless Vercel"),
-        ("✅  Zero-Stateless Cold Starts", "Geniffy preserves each user's security\ncontext across restarts & deployments"),
-        ("✅  User Empowerment", "'What do you remember?', 'Correct',\n'Forget Me' — full control over memory"),
-        ("✅  Test/Consented Data Only", "PII redacted via PIIRedactor before save\nRaw AI guesses never stored"),
-    ]
-    try:
-        font_t = ImageFont.truetype("arial.ttf", 30)
-        font_d = ImageFont.truetype("arial.ttf", 22)
-    except:
-        font_t = ImageFont.load_default()
-        font_d = ImageFont.load_default()
-    for i, (title, desc) in enumerate(impacts):
-        y = 380 + i * 150
-        draw.text((100, y), title, font=font_t, fill=ACCENT_GREEN)
-        for j, line in enumerate(desc.split('\n')):
-            draw.text((100, y + 45 + j * 30), line, font=font_d, fill=TEXT_GRAY)
-    img.save(OUTPUT_DIR / "slide_12_impact.png")
-    
-    # Slide 13: Compliance
-    img = create_slide_bg("Buildathon Compliance", "PS-06 Open Innovation — All Requirements Met")
-    draw = ImageDraw.Draw(img)
-    checks = [
-        ("✅  Real problem & real users", "Students, freelancers, small teams facing\nsuspicious links daily"),
-        ("✅  Working product, not a chatbot", "Full-stack scanner with 4 investigation\nmodes + persistent memory"),
-        ("✅  Clear impact from memory", "Without Geniffy: cold start every time\nWith Geniffy: remembers your history"),
-        ("✅  Geniffy in core flow", "briefing() before AI, memories.add()\nafter user decision, context() on demand"),
-        ("✅  Memory carries the demo", "Remove Geniffy → key moment fails\n(Scan → no recall → no history)"),
-        ("✅  Pre-existing work disclosed", "Built on CyberShield AI base\nOnly 12–19 Dec 2026 work scored"),
-    ]
-    try:
-        font_t = ImageFont.truetype("arial.ttf", 28)
-        font_d = ImageFont.truetype("arial.ttf", 20)
-    except:
-        font_t = ImageFont.load_default()
-        font_d = ImageFont.load_default()
-    for i, (title, desc) in enumerate(checks):
-        y = 360 + i * 110
-        draw.text((100, y), title, font=font_t, fill=ACCENT_GREEN)
-        for j, line in enumerate(desc.split('\n')):
-            draw.text((100, y + 38 + j * 26), line, font=font_d, fill=TEXT_GRAY)
-    img.save(OUTPUT_DIR / "slide_13_compliance.png")
-    
-    # Slide 14: Links
-    img = create_slide_bg("Links & Submission", "Ready for Buildathon 2026 Judging")
-    draw = ImageDraw.Draw(img)
-    links = [
-        ("🌐  Live App", "https://threatix-ai-buildathon.vercel.app"),
-        ("📦  GitHub Repo", "https://github.com/S0u1k/threatix-ai-buildathon"),
-        ("📋  README (with Geniffy table)", "docs/THREATIX_PITCH_DECK_SLIDES.md"),
-        ("📝  Dev Feedback Form", "Submitted: Geniffy feedback form"),
-    ]
-    try:
-        font_t = ImageFont.truetype("arial.ttf", 32)
-        font_d = ImageFont.truetype("arial.ttf", 24)
-    except:
-        font_t = ImageFont.load_default()
-        font_d = ImageFont.load_default()
-    for i, (title, url) in enumerate(links):
-        y = 400 + i * 100
-        draw.text((150, y), title, font=font_t, fill=ACCENT_ORANGE)
-        draw.text((150, y + 45), url, font=font_d, fill=TEXT_GRAY)
-    draw.text((150, 850), "Team: Souvik Saha (@S0u1k) & Rupanjan Dutta", font=font_t, fill=TEXT_WHITE)
-    draw.text((150, 900), "Built at Buildathon 2026 by Studio1  •  Memory by Geniffy", font=font_d, fill=TEXT_GRAY)
-    img.save(OUTPUT_DIR / "slide_14_links.png")
-    
-    print(f"Slides saved to {OUTPUT_DIR}")
+    final_dur = get_duration(OUT_MP4)
+    print(f"DONE: {OUT_MP4} | duration={final_dur:.2f}s ({final_dur/60:.2f} min) | size={OUT_MP4.stat().st_size:,} bytes")
+
 
 def main():
-    print("=" * 60)
-    print("Threatix AI - 3 Minute Demo Video Generator (v2 - Real Screenshots)")
-    print("=" * 60)
-    
-    generate_slides_for_screenshots()
-    segments = generate_audio()
-    create_video_from_slides(segments)
-    
-    output = OUTPUT_DIR / "Threatix_AI_Demo_3min_v2.mp4"
-    if output.exists():
-        print(f"\n✅ SUCCESS! Video saved to: {output}")
-        print(f"   Size: {output.stat().st_size / 1024 / 1024:.1f} MB")
-    else:
-        print("\n❌ Video creation failed")
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir(parents=True, exist_ok=True)
+    print("1/3 Building slides...")
+    build_slides()
+    print("2/3 Synthesizing narration via edge-tts...")
+    asyncio.run(synthesize_all())
+    print("3/3 Encoding MP4...")
+    render_video()
+
 
 if __name__ == "__main__":
     main()

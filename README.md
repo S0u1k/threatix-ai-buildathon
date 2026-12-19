@@ -66,6 +66,8 @@ Everyday students, freelancers, and small teams receive suspicious links and sca
 
 ## How it works
 
+![Architecture](docs/architecture.png)
+
 1. **Frontend (React + Vite):** Sends `X-Threatix-User` on every API call so each user maps to their own `user_<id>` space.
 2. **Backend (FastAPI on Vercel Serverless):** Calls `recall(user_id, cue=...)` (`briefing()`) before scoring, wraps recalled notes in `<memory>...</memory>` tags, and saves factual outcomes via `remember(user_id, ...)` (`memories.add()`).
 3. **Memory (Geniffy):** Stores isolated per-user threat history, supports `context()`, `search()`, `memories.correct()`, and `forget_space()`.
@@ -74,14 +76,20 @@ Everyday students, freelancers, and small teams receive suspicious links and sca
 
 ```text
 .
-├ README.md                  # Buildathon documentation & Geniffy links
-├ .env.example               # Environment template (no real keys)
-├ .gitignore                 # Ignores .env, .venv, node_modules, *.db
-├ vercel.json                # Full-stack Vercel routing (frontend + /api/*)
-├ requirements.txt           # Root Python dependencies for Vercel serverless
-├ api/
+├── README.md                  # Buildathon documentation & Geniffy links
+├── .env.example               # Environment template (no real keys)
+├── .gitignore                 # Ignores .env, .venv, node_modules, *.db
+├── vercel.json                # Full-stack Vercel routing (frontend + /api/*)
+├── requirements.txt           # Root Python dependencies for Vercel serverless
+├── api/
 │   └── index.py               # Vercel ASGI wrapper for FastAPI backend
-├ backend/
+├── docs/
+│   ├── slides.pdf             # Official Buildathon 2026 deck (PDF)
+│   ├── Threatix_AI_Buildathon_2026_Deck.pptx
+│   └── architecture.png       # System architecture diagram
+├── demo_output/
+│   └── Threatix_AI_Demo_3min.mp4  # Narrated demo (<3 min, live UI captures)
+├── backend/
 │   ├── app/
 │   │   ├── api/v1/router.py   # Scan + /api/v1/memory/* endpoints
 │   │   ├── core/config.py     # Server-side GENIFFY_API_KEY & settings
@@ -90,7 +98,7 @@ Everyday students, freelancers, and small teams receive suspicious links and sca
 │   │       └── scanner.py     # URL scanner with Geniffy recall & remember
 │   └── tests/
 │       └── test_geniffy_memory.py
-└ frontend/
+└── frontend/
     └── src/
         ├── pages/Scanner.tsx  # Geniffy Memory Recall banner & Trust/Flag actions
         ├── pages/Memory.tsx   # Space switcher, context(), correct(), Forget Me
@@ -139,7 +147,7 @@ Never commit `.env`. Keep `GENIFFY_API_KEY` in server code only.
 | Name | Role | GitHub |
 | --- | --- | --- |
 | Souvik Saha | Full-Stack, Geniffy Integration & Deployment | [@S0u1k](https://github.com/S0u1k) |
-| Rupanjan Dutta | Security Forensics & Architecture | — |
+| Rupanjan Dutta | Security Forensics & Architecture | [@RupanjanDutta2006](https://github.com/RupanjanDutta2006) |
 
 ## Submission checklist
 
@@ -147,6 +155,6 @@ Never commit `.env`. Keep `GENIFFY_API_KEY` in server code only.
 - [x] Geniffy is used in the core flow, with links to the files above
 - [x] The 3-minute video and the slides (PDF) are linked
 - [x] `.env.example` is included and no keys are committed
-- [x] The developer feedback form is submitted ([link](https://docs.google.com/forms/d/e/1FAIpQLSdjuxR8QEwLHJf4RnheYPH38iHXO8CaIFsq5JQQLSJNv1jL6Q/viewform))
+- [ ] The developer feedback form is submitted ([link](https://docs.google.com/forms/d/e/1FAIpQLSdjuxR8QEwLHJf4RnheYPH38iHXO8CaIFsq5JQQLSJNv1jL6Q/viewform))
 
 <p align="center">Built at <a href="https://www.buildathon.studio1hq.com">Buildathon 2026</a> by Studio1 · Memory by <a href="https://geniffy.com">Geniffy</a></p>
