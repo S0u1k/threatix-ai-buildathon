@@ -1,0 +1,11 @@
+# Build the browser bundle on Vercel; never upload local state.
+frontend/dist/
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/*.sqlite*
